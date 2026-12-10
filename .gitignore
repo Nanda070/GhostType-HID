@@ -1,0 +1,31 @@
+# Python / virtualenv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+*.ppk
+*.pem
+*.key
+
+# PlatformIO / Firmware secrets
+firmware/.pio/
+firmware/include/secrets.h
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
