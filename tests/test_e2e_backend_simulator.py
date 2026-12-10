@@ -288,3 +288,78 @@ async def test_e2e_second_connection_replaces_first(live_server):
         await asyncio.wait_for(task1, timeout=5.0)
         if task2 is not None:
             await asyncio.wait_for(task2, timeout=5.0)
+
+
+async def test_e2e_bot_auto_push_and_4btn_flow(live_server):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.bot.handlers import _handle_generation, on_snippet_callback
+    from app.bot.keyboards import SnippetCb
+    from app.snippets import SnippetStore
+
+    ws_url, manager = live_server
+    sim = SimulatedDevice(ws_url, TEST_TOKEN, time_scale=0.0, quiet=True)
+    sim_task = asyncio.create_task(sim.run_once())
+    try:
+        await wait_until(lambda: manager.is_online, message="device online")
+
+        store = SnippetStore()
+        settings = Settings(_env_file=None, auto_push_to_device=True)
+        bot = SimpleNamespace(send_chat_action=AsyncMock())
+        generator = SimpleNamespace(
+            generate=AsyncMock(return_value="def hi():\n    return 7")
+        )
+        progress_msg = SimpleNamespace(delete=AsyncMock())
+        sent_msg = SimpleNamespace(message_id=10, chat=SimpleNamespace(id=1))
+
+        async def _ans(text: str, **kwargs):
+            return progress_msg if "Генерирую" in text else sent_msg
+
+        msg = SimpleNamespace(
+            chat=SimpleNamespace(id=1),
+            answer=AsyncMock(side_effect=_ans),
+            answer_document=AsyncMock(),
+        )
+
+        # Auto-push right after generation
+        await _handle_generation(
+            msg,
+            bot,
+            generator,
+            store,
+            manager,
+            settings,
+            prompt="hi",
+            raw=False,
+        )
+        assert sim.state == "loaded"
+        snippet = next(iter(store._items.values()))
+        assert snippet.buffer_id == sim.buffer_id
+
+        cb_msg = SimpleNamespace(edit_reply_markup=AsyncMock())
+        cb = SimpleNamespace(message=cb_msg, answer=AsyncMock())
+
+        # Toggle mode 💻 IDE -> 📝 Raw re-pushes automatically
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="mode"), manager, store
+        )
+        assert snippet.mode == "raw"
+        assert sim.fmt == "raw"
+        assert sim.state == "loaded"
+
+        # Start typing via ▶️ Старт
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="toggle"), manager, store
+        )
+        await wait_until(lambda: manager.state.device_state == "done", message="done")
+        assert sim.editor.text == "def hi():\n    return 7"
+
+        # Clear via 🗑 Сброс
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="clear"), manager, store
+        )
+        assert sim.state == "idle"
+    finally:
+        await sim.stop()
+        await asyncio.wait_for(sim_task, timeout=5.0)

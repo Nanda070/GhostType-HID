@@ -10,49 +10,26 @@ from app.snippets import Snippet
 
 class SnippetCb(CallbackData, prefix="s"):
     sid: str
-    action: str  # pf | ps | mi | mr | send | toggle | clear
+    action: str  # push | toggle | clear | mode
 
 
 def build_snippet_keyboard(
-    snippet: Snippet, wpm: int | None = None
+    snippet: Snippet,
+    *,
+    typing: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Build 4-row inline control keyboard for a generated snippet."""
-    eff_wpm = snippet.wpm if wpm is None else wpm
-
-    fast_label = "⚡ Fast (Burst)"
-    smooth_label = f"⏱ Smooth ({eff_wpm} WPM)"
-    if snippet.profile == "fast":
-        fast_label = f"✅ {fast_label}"
-    else:
-        smooth_label = f"✅ {smooth_label}"
-
-    ide_label = "💻 IDE Auto-Indent"
-    raw_label = "📝 Raw Text"
-    if snippet.mode == "ide":
-        ide_label = f"✅ {ide_label}"
-    else:
-        raw_label = f"✅ {raw_label}"
+    """Build single-row 4-button inline control keyboard for a snippet."""
 
     def cb(action: str) -> str:
         return SnippetCb(sid=snippet.sid, action=action).pack()
 
-    rows = [
-        [
-            InlineKeyboardButton(text=fast_label, callback_data=cb("pf")),
-            InlineKeyboardButton(text=smooth_label, callback_data=cb("ps")),
-        ],
-        [
-            InlineKeyboardButton(text=ide_label, callback_data=cb("mi")),
-            InlineKeyboardButton(text=raw_label, callback_data=cb("mr")),
-        ],
-        [
-            InlineKeyboardButton(
-                text="📤 Отправить в буфер ESP32", callback_data=cb("send")
-            ),
-        ],
-        [
-            InlineKeyboardButton(text="▶️ Старт / Пауза", callback_data=cb("toggle")),
-            InlineKeyboardButton(text="🗑 Очистить буфер", callback_data=cb("clear")),
-        ],
+    toggle_label = "⏸ Пауза" if typing else "▶️ Старт"
+    mode_label = "💻 IDE" if snippet.mode == "ide" else "📝 Raw"
+
+    row = [
+        InlineKeyboardButton(text="🔄 Буфер", callback_data=cb("push")),
+        InlineKeyboardButton(text=toggle_label, callback_data=cb("toggle")),
+        InlineKeyboardButton(text="🗑 Сброс", callback_data=cb("clear")),
+        InlineKeyboardButton(text=mode_label, callback_data=cb("mode")),
     ]
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return InlineKeyboardMarkup(inline_keyboard=[row])

@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     ack_timeout: float = 10.0
     device_ping_interval: float = 20.0
     default_wpm: int = 80
+    auto_push_to_device: bool = True
     log_level: str = "INFO"
 
     @field_validator("telegram_bot_token", "anthropic_api_key", mode="before")
