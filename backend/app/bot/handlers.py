@@ -44,12 +44,33 @@ def parse_request(text: str | None) -> tuple[str | None, bool]:
     return (cleaned or None), is_raw
 
 
+async def _force_clear_and_push(
+    manager: DeviceManager,
+    snippet: Snippet,
+) -> int:
+    """Stop any active/paused typing via clear and upload snippet to ESP32 buffer."""
+    await manager.clear()
+    push = await push_text_to_device(
+        manager,
+        snippet.text,
+        mode=snippet.mode,
+        profile=snippet.profile,
+        wpm=snippet.wpm,
+    )
+    snippet.buffer_id = push.buffer_id
+    return push.result.total_units
+
+
 async def _auto_push_snippet(
     snippet: Snippet,
     manager: DeviceManager,
     settings: Settings,
+    *,
+    is_raw_request: bool = False,
 ) -> str:
-    """Automatically upload snippet to ESP32 buffer if enabled and device is online."""
+    """Automatically upload generated code to ESP32 buffer when enabled and online."""
+    if is_raw_request:
+        return ""
     if not settings.auto_push_to_device:
         return "\n\nℹ️ Автоотправка выключена — нажми 🔄 Буфер"
     if not manager.is_online:
@@ -78,18 +99,22 @@ async def _send_snippet_message(
     *,
     status_line: str = "",
     typing: bool = False,
+    plain_text: bool = False,
 ) -> None:
     keyboard = build_snippet_keyboard(snippet, typing=typing)
     escaped = html.escape(snippet.text)
     if len(escaped) <= _MAX_HTML_SNIPPET_LEN:
-        sent = await message.answer(
-            f"<pre><code>{escaped}</code></pre>{status_line}",
-            reply_markup=keyboard,
+        body = (
+            f"{escaped}{status_line}"
+            if plain_text
+            else f"<pre><code>{escaped}</code></pre>{status_line}"
         )
+        sent = await message.answer(body, reply_markup=keyboard)
         snippet.message_id = sent.message_id
     else:
-        doc = BufferedInputFile(snippet.text.encode("utf-8"), filename="snippet.txt")
-        await message.answer_document(doc, caption="Сниппет слишком большой для сообщения.")
+        fname = "response.txt" if plain_text else "snippet.txt"
+        doc = BufferedInputFile(snippet.text.encode("utf-8"), filename=fname)
+        await message.answer_document(doc, caption="Ответ слишком большой для одного сообщения.")
         sent = await message.answer(
             f"📄 Сниппет <code>{snippet.sid}</code> ({len(snippet.text)} симв.){status_line}",
             reply_markup=keyboard,
@@ -145,12 +170,18 @@ async def _handle_generation(
         wpm=settings.default_wpm,
         chat_id=message.chat.id,
     )
-    status_line = await _auto_push_snippet(snippet, manager, settings)
+    status_line = await _auto_push_snippet(
+        snippet,
+        manager,
+        settings,
+        is_raw_request=raw,
+    )
     await _send_snippet_message(
         message,
         snippet,
         status_line=status_line,
         typing=(manager.state.device_state == "typing"),
+        plain_text=raw,
     )
 
 
@@ -257,12 +288,18 @@ async def cmd_type(
         wpm=settings.default_wpm,
         chat_id=message.chat.id,
     )
-    status_line = await _auto_push_snippet(snippet, manager, settings)
+    status_line = await _auto_push_snippet(
+        snippet,
+        manager,
+        settings,
+        is_raw_request=False,
+    )
     await _send_snippet_message(
         message,
         snippet,
         status_line=status_line,
         typing=(manager.state.device_state == "typing"),
+        plain_text=False,
     )
 
 
@@ -383,19 +420,9 @@ async def on_snippet_callback(
             await callback.answer("🔴 ESP32 offline", show_alert=True)
             return
         try:
-            await manager.clear()
-            push = await push_text_to_device(
-                manager,
-                snippet.text,
-                mode=snippet.mode,
-                profile=snippet.profile,
-                wpm=snippet.wpm,
-            )
-            snippet.buffer_id = push.buffer_id
+            units = await _force_clear_and_push(manager, snippet)
             await _refresh_markup(callback, snippet, typing=False)
-            await callback.answer(
-                f"🔄 Буфер обновлён: {push.result.total_units} ед."
-            )
+            await callback.answer(f"🔄 Буфер обновлён: {units} ед.")
         except DeviceOfflineError:
             await callback.answer("🔴 ESP32 offline", show_alert=True)
         except DeviceCommandError as exc:
@@ -408,7 +435,6 @@ async def on_snippet_callback(
         snippet.mode = "raw" if snippet.mode == "ide" else "ide"
         snippet.buffer_id = None
         mode_name = "💻 IDE" if snippet.mode == "ide" else "📝 Raw"
-        is_typing = manager.state.device_state == "typing"
 
         if not manager.is_online:
             await _refresh_markup(callback, snippet, typing=False)
@@ -416,28 +442,25 @@ async def on_snippet_callback(
             return
 
         try:
-            if not is_typing:
-                push = await push_text_to_device(
-                    manager,
-                    snippet.text,
-                    mode=snippet.mode,
-                    profile=snippet.profile,
-                    wpm=snippet.wpm,
-                )
-                snippet.buffer_id = push.buffer_id
-                await _refresh_markup(callback, snippet, typing=False)
-                await callback.answer(f"{mode_name} — загружено ({push.result.total_units} ед.)")
-            else:
-                await _refresh_markup(callback, snippet, typing=True)
-                await callback.answer(f"{mode_name} (нажми 🔄 Буфер после паузы)")
+            units = await _force_clear_and_push(manager, snippet)
+            await _refresh_markup(callback, snippet, typing=False)
+            await callback.answer(f"{mode_name} — загружено ({units} ед.)")
         except DeviceOfflineError:
             await _refresh_markup(callback, snippet, typing=False)
             await callback.answer(f"Режим: {mode_name} (ESP32 offline)")
         except DeviceCommandError as exc:
-            await _refresh_markup(callback, snippet, typing=is_typing)
+            await _refresh_markup(
+                callback,
+                snippet,
+                typing=(manager.state.device_state == "typing"),
+            )
             await callback.answer(f"{mode_name} — ошибка: {exc.error}", show_alert=True)
         except DeviceTimeoutError:
-            await _refresh_markup(callback, snippet, typing=is_typing)
+            await _refresh_markup(
+                callback,
+                snippet,
+                typing=(manager.state.device_state == "typing"),
+            )
             await callback.answer(f"{mode_name} — таймаут ESP32", show_alert=True)
         return
 
@@ -455,14 +478,7 @@ async def on_snippet_callback(
                 not snippet.buffer_id
                 or snippet.buffer_id != manager.state.loaded_buffer_id
             ):
-                push = await push_text_to_device(
-                    manager,
-                    snippet.text,
-                    mode=snippet.mode,
-                    profile=snippet.profile,
-                    wpm=snippet.wpm,
-                )
-                snippet.buffer_id = push.buffer_id
+                await _force_clear_and_push(manager, snippet)
             await manager.start()
             await _refresh_markup(callback, snippet, typing=True)
             await callback.answer("▶️ Печать запущена")

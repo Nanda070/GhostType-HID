@@ -363,3 +363,102 @@ async def test_e2e_bot_auto_push_and_4btn_flow(live_server):
     finally:
         await sim.stop()
         await asyncio.wait_for(sim_task, timeout=5.0)
+
+
+async def test_e2e_clear_push_and_mode_while_typing_no_busy(live_server):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.bot.handlers import _handle_generation, on_snippet_callback
+    from app.bot.keyboards import SnippetCb
+    from app.snippets import SnippetStore
+
+    ws_url, manager = live_server
+    sim = SimulatedDevice(ws_url, TEST_TOKEN, time_scale=0.05, quiet=True)
+    sim_task = asyncio.create_task(sim.run_once())
+    try:
+        await wait_until(lambda: manager.is_online, message="device online")
+
+        store = SnippetStore()
+        settings = Settings(_env_file=None, auto_push_to_device=True)
+        bot = SimpleNamespace(send_chat_action=AsyncMock())
+        long_code = "val = '" + ("0123456789" * 25) + "'\nprint(val)"
+        generator = SimpleNamespace(generate=AsyncMock(return_value=long_code))
+        progress_msg = SimpleNamespace(delete=AsyncMock())
+        sent_msg = SimpleNamespace(message_id=20, chat=SimpleNamespace(id=1))
+
+        async def _ans(text: str, **kwargs):
+            return progress_msg if "Генерирую" in text else sent_msg
+
+        msg = SimpleNamespace(
+            chat=SimpleNamespace(id=1),
+            answer=AsyncMock(side_effect=_ans),
+            answer_document=AsyncMock(),
+        )
+
+        await _handle_generation(
+            msg,
+            bot,
+            generator,
+            store,
+            manager,
+            settings,
+            prompt="long code",
+            raw=False,
+        )
+        snippet = next(iter(store._items.values()))
+        cb_msg = SimpleNamespace(edit_reply_markup=AsyncMock())
+        cb = SimpleNamespace(message=cb_msg, answer=AsyncMock())
+
+        # Start typing -> active typing state
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="toggle"), manager, store
+        )
+        await wait_until(lambda: sim.state == "typing", message="typing active")
+
+        # Mode switch WHILE typing -> forces clear + load_buffer, resets button to ▶️ Старт
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="mode"), manager, store
+        )
+        assert sim.state == "loaded"
+        assert sim.fmt == "raw"
+        assert (
+            cb_msg.edit_reply_markup.await_args.kwargs["reply_markup"]
+            .inline_keyboard[0][1]
+            .text
+            == "▶️ Старт"
+        )
+
+        # Start again -> pause -> force 🔄 Буфер while paused -> no busy error
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="toggle"), manager, store
+        )
+        await wait_until(lambda: sim.state == "typing", message="typing again")
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="toggle"), manager, store
+        )
+        assert sim.state == "paused"
+
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="push"), manager, store
+        )
+        assert sim.state == "loaded"
+
+        # Start and then 🗑 Сброс while typing -> immediately idle & button resets to ▶️ Старт
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="toggle"), manager, store
+        )
+        await wait_until(lambda: sim.state == "typing", message="typing 3rd")
+        await on_snippet_callback(
+            cb, SnippetCb(sid=snippet.sid, action="clear"), manager, store
+        )
+        assert sim.state == "idle"
+        assert (
+            cb_msg.edit_reply_markup.await_args.kwargs["reply_markup"]
+            .inline_keyboard[0][1]
+            .text
+            == "▶️ Старт"
+        )
+    finally:
+        await sim.stop()
+        await asyncio.wait_for(sim_task, timeout=5.0)

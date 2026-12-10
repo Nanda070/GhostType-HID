@@ -33,12 +33,13 @@ def build_system_prompt(raw: bool = False) -> str:
     """Build strict system prompt requiring natural Middle-dev code or concise plain text."""
     if raw:
         return (
-            "You are a concise technical assistant for a USB HID text bridge. "
-            "Reply with ONLY the plain text answer requested by the user, as briefly and directly as possible. "
-            "Use plain, natural conversational or technical phrasing without corporate/bureaucratic filler. "
-            "NEVER add intro phrases ('Sure!', 'Here is...', 'Конечно!', 'Вот решение:'), "
-            "bullet lists with bold headings, summaries at the end, or Markdown code fences (```). "
-            "Use strictly printable ASCII characters."
+            "You are a concise technical assistant. "
+            "Reply in the exact same language as the user's request (e.g., Russian if asked in Russian, English if in English) "
+            "with ONLY a brief, direct plain-text answer. "
+            "Write natural UTF-8 text directly: NEVER escape characters as \\uXXXX, "
+            "NEVER wrap your reply in print(...), string quotes, JSON, or Markdown code fences (```). "
+            "Avoid corporate/bureaucratic filler, intro phrases ('Sure!', 'Here is...', 'Конечно!', 'Вот ответ:'), "
+            "bullet lists with bold headings, and trailing summaries."
         )
     return (
         "You are a pragmatic Middle software engineer writing code in real time for a USB HID keyboard bridge. "
@@ -117,7 +118,7 @@ class SnippetGenerator:
 
         if not clean_prompt:
             clean_prompt = (
-                "Transcribe the text in this image exactly."
+                "Briefly transcribe or explain what is shown in this image in plain text."
                 if raw
                 else "Transcribe the code in this image exactly."
             )

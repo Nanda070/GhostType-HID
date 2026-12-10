@@ -124,11 +124,41 @@ async def test_auto_push_on_generation_online_and_offline():
         mgr,
         settings,
         prompt="print 42",
-        raw=True,
+        raw=False,
     )
     last_off = msg_off.answer.await_args_list[-1]
     assert "ESP32 Offline" in last_off.args[0]
     assert "🔄 Буфер" in last_off.args[0]
+
+
+async def test_raw_mode_skips_auto_push_even_when_online():
+    mgr = DeviceManager(ack_timeout=1.0, ping_interval=0.0)
+    ws = _FakeWs()
+    ws.mgr = mgr
+    await mgr.attach(ws)
+
+    store = SnippetStore()
+    settings = Settings(_env_file=None, auto_push_to_device=True)
+    bot = SimpleNamespace(send_chat_action=AsyncMock())
+    generator = SimpleNamespace(generate=AsyncMock(return_value="Краткий ответ на русском."))
+    msg = _make_message()
+
+    await _handle_generation(
+        msg,
+        bot,
+        generator,
+        store,
+        mgr,
+        settings,
+        prompt="что это",
+        raw=True,
+    )
+
+    assert ws.commands == []
+    last_call = msg.answer.await_args_list[-1]
+    assert last_call.args[0] == "Краткий ответ на русском."
+    assert "<pre><code>" not in last_call.args[0]
+    await mgr.detach(ws)
 
 
 async def test_auto_push_on_cmd_type_respects_setting():
@@ -197,14 +227,15 @@ async def test_callbacks_push_toggle_clear_and_mode():
     markup_paused = cb_message.edit_reply_markup.await_args.kwargs["reply_markup"]
     assert markup_paused.inline_keyboard[0][1].text == "▶️ Старт"
 
-    # 4. 💻 IDE -> 📝 Raw -> immediately re-uploads when online
+    # 4. 💻 IDE -> 📝 Raw -> forces clear + load_buffer when online
     ws.commands.clear()
     await on_snippet_callback(cb, SnippetCb(sid=snippet.sid, action="mode"), mgr, store)
     assert snippet.mode == "raw"
-    assert [c["type"] for c in ws.commands] == ["load_buffer"]
-    assert ws.commands[0]["format"] == "raw"
+    assert [c["type"] for c in ws.commands] == ["clear", "load_buffer"]
+    assert ws.commands[1]["format"] == "raw"
     markup_raw = cb_message.edit_reply_markup.await_args.kwargs["reply_markup"]
     assert markup_raw.inline_keyboard[0][3].text == "📝 Raw"
+    assert markup_raw.inline_keyboard[0][1].text == "▶️ Старт"
 
     # 5. 🗑 Сброс -> clear
     ws.commands.clear()

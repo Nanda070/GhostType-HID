@@ -117,8 +117,12 @@
 #endif
 
 // ---- USB HID Typing Engine ----
+#ifndef HID_FAST_HOLD_MS
+#define HID_FAST_HOLD_MS 1
+#endif
+
 #ifndef HID_FAST_GAP_MS
-#define HID_FAST_GAP_MS 4
+#define HID_FAST_GAP_MS 1
 #endif
 
 #ifndef HID_KEY_HOLD_MS

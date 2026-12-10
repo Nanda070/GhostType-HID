@@ -80,6 +80,8 @@ def test_config_h_macros_and_hotspot_values():
 
     assert re.search(r"#define\s+KEEPALIVE_INTERVAL_MS\s+15000\b", cfg)
     assert re.search(r"#define\s+WIFI_RECONNECT_INTERVAL_MS\s+\d+\b", cfg)
+    assert re.search(r"#define\s+HID_FAST_HOLD_MS\s+[12]\b", cfg)
+    assert re.search(r"#define\s+HID_FAST_GAP_MS\s+[12]\b", cfg)
     assert '"YOUR_WIFI_PASSWORD"' in cfg
     assert '"YOUR_SERVER_IP"' in cfg
 

@@ -115,5 +115,8 @@ def test_system_prompt_enforces_middle_dev_single_file_and_no_comments():
     assert "```" in code_prompt
 
     raw_prompt = build_system_prompt(raw=True)
-    assert "briefly and directly" in raw_prompt
+    assert "same language" in raw_prompt
+    assert "\\uXXXX" in raw_prompt
+    assert "print(...)" in raw_prompt
+    assert "ASCII" not in raw_prompt
     assert "```" in raw_prompt

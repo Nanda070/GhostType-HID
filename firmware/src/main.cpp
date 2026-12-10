@@ -170,8 +170,8 @@ static void handleCommand(JsonDocument& doc) {
     }
 
     if (strcmp(type, "clear") == 0) {
-        hid.stop();
         scriptBuf.clear();
+        hid.stop();
         haptics.signalCleared();
         sendAck(id, "clear", true);
         sendTelemetry(now);
@@ -268,8 +268,8 @@ void loop() {
 
     // Triple click (< 400 ms): clear PSRAM buffer + 2 haptic pulses
     if (encoder.takeTripleClick()) {
-        hid.stop();
         scriptBuf.clear();
+        hid.stop();
         haptics.signalCleared();
         sendTelemetry(now);
         Serial.println("[enc] Triple click -> buffer cleared");

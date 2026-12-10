@@ -337,7 +337,7 @@ class SimulatedDevice:
 
     def _unit_interval_ms(self, *, key: str | None = None, ch: str | None = None) -> tuple[float, float]:
         if self.profile == "fast":
-            return 4.0, 4.0
+            return 1.0, 1.0
         base = 60000.0 / (self.wpm * 5.0)
         hold = 4.0
         gap = max(4.0, base - hold)
@@ -557,6 +557,7 @@ class SimulatedDevice:
             return
 
         if mtype == "clear":
+            self._resume_event.set()
             await self._cancel_typing()
             self._ops = []
             self._buffer_bytes = 0
@@ -564,7 +565,6 @@ class SimulatedDevice:
             self.units_total = 0
             self.units_done = 0
             self.state = "idle"
-            self._resume_event.set()
             self._haptic(2, 100)
             await self._send_ack(cid, "clear", ok=True)
             await self._send_telemetry()

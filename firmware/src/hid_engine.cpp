@@ -105,6 +105,10 @@ void HidEngine::setProfile(TypingProfile profile, uint16_t wpm) {
     }
 }
 
+uint32_t HidEngine::computeHoldMs() const {
+    return (_profile == PROFILE_FAST) ? HID_FAST_HOLD_MS : HID_KEY_HOLD_MS;
+}
+
 uint32_t HidEngine::computeGapMs(uint8_t key, char ch) const {
     if (_profile == PROFILE_FAST) {
         return HID_FAST_GAP_MS;
@@ -229,7 +233,7 @@ void HidEngine::update(uint32_t now) {
             _keyboard.press(static_cast<uint8_t>(ch));
             _pendingGapMs = computeGapMs(0, ch);
             _phase = Phase::RELEASE;
-            _nextAt = now + HID_KEY_HOLD_MS;
+            _nextAt = now + computeHoldMs();
             return;
         }
 
@@ -243,7 +247,7 @@ void HidEngine::update(uint32_t now) {
             _keyboard.press(cur.key);
             _pendingGapMs = computeGapMs(cur.key, 0);
             _phase = Phase::RELEASE;
-            _nextAt = now + HID_KEY_HOLD_MS;
+            _nextAt = now + computeHoldMs();
             return;
         }
 

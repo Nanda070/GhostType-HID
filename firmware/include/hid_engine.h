@@ -46,6 +46,7 @@ private:
         RELEASE,
     };
 
+    uint32_t computeHoldMs() const;
     uint32_t computeGapMs(uint8_t key, char ch) const;
     void pressModifiers(uint8_t mods);
     void maybeEmitProgress();
