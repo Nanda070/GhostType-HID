@@ -11,9 +11,14 @@ from aiogram.filters import CommandObject
 
 from app.bot.handlers import (
     _handle_generation,
+    cmd_help,
     cmd_speed,
+    cmd_status,
     cmd_type,
+    on_image_document,
+    on_photo,
     on_snippet_callback,
+    on_text,
 )
 from app.bot.keyboards import SnippetCb
 from app.config import Settings
@@ -114,7 +119,10 @@ async def test_auto_push_on_generation_online_and_offline():
 
     await mgr.detach(ws)
 
-    # Now offline -> warns user and leaves buffer_id None
+    # Now offline with require_online_for_ai=False -> generates and warns ESP32 Offline
+    settings_allow_offline = Settings(
+        _env_file=None, auto_push_to_device=True, require_online_for_ai=False
+    )
     msg_off = _make_message()
     await _handle_generation(
         msg_off,
@@ -122,13 +130,74 @@ async def test_auto_push_on_generation_online_and_offline():
         generator,
         store,
         mgr,
-        settings,
+        settings_allow_offline,
         prompt="print 42",
         raw=False,
     )
     last_off = msg_off.answer.await_args_list[-1]
     assert "ESP32 Offline" in last_off.args[0]
     assert "🔄 Буфер" in last_off.args[0]
+
+
+async def test_offline_blocks_ai_and_type_immediately():
+    mgr = DeviceManager(ack_timeout=1.0, ping_interval=0.0)
+    assert mgr.is_device_online() is False
+
+    store = SnippetStore()
+    settings = Settings(_env_file=None)
+    assert settings.require_online_for_ai is True
+
+    bot = SimpleNamespace(
+        send_chat_action=AsyncMock(),
+        download=AsyncMock(),
+    )
+    generator = SimpleNamespace(generate=AsyncMock(return_value="should not run"))
+
+    # Text (regular & raw)
+    for text_val in ("write quicksort", "explain this raw"):
+        msg = _make_message()
+        msg.text = text_val
+        await on_text(msg, bot, generator, store, mgr, settings)
+        msg.answer.assert_awaited_once_with("device offline")
+
+    # Photo
+    photo_msg = _make_message()
+    photo_msg.photo = [SimpleNamespace(file_id="p1")]
+    photo_msg.caption = "solve"
+    await on_photo(photo_msg, bot, generator, store, mgr, settings)
+    photo_msg.answer.assert_awaited_once_with("device offline")
+
+    # Image document
+    doc_msg = _make_message()
+    doc_msg.document = SimpleNamespace(file_id="d1", mime_type="image/png")
+    doc_msg.caption = "raw"
+    await on_image_document(doc_msg, bot, generator, store, mgr, settings)
+    doc_msg.answer.assert_awaited_once_with("device offline")
+
+    # /type
+    type_msg = _make_message()
+    await cmd_type(
+        type_msg,
+        CommandObject(prefix="/", command="type", args="hello"),
+        store,
+        mgr,
+        settings,
+    )
+    type_msg.answer.assert_awaited_once_with("device offline")
+
+    generator.generate.assert_not_awaited()
+    bot.download.assert_not_awaited()
+    bot.send_chat_action.assert_not_awaited()
+
+    # /start and /status still work when offline
+    help_msg = _make_message()
+    await cmd_help(help_msg)
+    assert "ESP32-HID-Bridge" in help_msg.answer.await_args.args[0]
+
+    tracker = SimpleNamespace(register=lambda cid, mid: None)
+    status_msg = _make_message()
+    await cmd_status(status_msg, mgr, tracker)
+    assert "Offline" in status_msg.answer.await_args.args[0]
 
 
 async def test_raw_mode_skips_auto_push_even_when_online():

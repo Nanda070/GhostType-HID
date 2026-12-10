@@ -18,6 +18,7 @@ def test_settings_defaults():
     assert cfg.ws_path == "/ws"
     assert cfg.max_chunk_bytes == 8192
     assert cfg.auto_push_to_device is True
+    assert cfg.require_online_for_ai is True
 
 
 def test_allowed_user_ids_csv_from_env(monkeypatch):

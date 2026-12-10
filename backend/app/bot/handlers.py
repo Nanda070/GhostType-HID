@@ -122,6 +122,10 @@ async def _send_snippet_message(
         snippet.message_id = sent.message_id
 
 
+def _is_offline_blocked(manager: DeviceManager, settings: Settings) -> bool:
+    return settings.require_online_for_ai and not manager.is_device_online()
+
+
 async def _handle_generation(
     message: Message,
     bot: Bot,
@@ -135,6 +139,9 @@ async def _handle_generation(
     image: bytes | None = None,
     media_type: str = "image/jpeg",
 ) -> None:
+    if _is_offline_blocked(manager, settings):
+        await message.answer("device offline")
+        return
     await bot.send_chat_action(message.chat.id, ChatAction.TYPING)
     progress_msg = await message.answer("⏳ Генерирую…")
     try:
@@ -277,6 +284,9 @@ async def cmd_type(
     manager: DeviceManager,
     settings: Settings,
 ) -> None:
+    if _is_offline_blocked(manager, settings):
+        await message.answer("device offline")
+        return
     payload = (command.args or "").strip("\r\n")
     if not payload:
         await message.answer("Использование: <code>/type print('hello')</code>")
@@ -312,6 +322,9 @@ async def on_photo(
     manager: DeviceManager,
     settings: Settings,
 ) -> None:
+    if _is_offline_blocked(manager, settings):
+        await message.answer("device offline")
+        return
     assert message.photo
     photo = message.photo[-1]
     buf = io.BytesIO()
@@ -340,6 +353,9 @@ async def on_image_document(
     manager: DeviceManager,
     settings: Settings,
 ) -> None:
+    if _is_offline_blocked(manager, settings):
+        await message.answer("device offline")
+        return
     assert message.document
     buf = io.BytesIO()
     await bot.download(message.document, destination=buf)
@@ -368,6 +384,9 @@ async def on_text(
     manager: DeviceManager,
     settings: Settings,
 ) -> None:
+    if _is_offline_blocked(manager, settings):
+        await message.answer("device offline")
+        return
     prompt, is_raw = parse_request(message.text)
     if not prompt:
         await message.answer("Укажите текст запроса (помимо флага raw).")

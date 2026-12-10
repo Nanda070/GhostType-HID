@@ -91,6 +91,10 @@ class DeviceManager:
     def is_online(self) -> bool:
         return self._ws is not None and self.state.online
 
+    def is_device_online(self) -> bool:
+        """Return True when an authenticated ESP32/simulator session is active."""
+        return self.is_online
+
     def subscribe(self, callback: Subscriber) -> None:
         """Register an event subscriber receiving (event_type, data)."""
         self._subscribers.append(callback)
