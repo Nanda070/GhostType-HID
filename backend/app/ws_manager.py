@@ -84,6 +84,7 @@ class DeviceManager:
         self._send_lock = asyncio.Lock()
         self._pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._subscribers: list[Subscriber] = []
+        self._bg_tasks: set[asyncio.Task[Any]] = set()
         self._heartbeat_task: asyncio.Task[None] | None = None
 
     @property
@@ -96,7 +97,9 @@ class DeviceManager:
 
     def _emit(self, event_type: str, data: dict[str, Any]) -> None:
         for cb in list(self._subscribers):
-            asyncio.create_task(self._invoke_subscriber(cb, event_type, data))
+            task = asyncio.create_task(self._invoke_subscriber(cb, event_type, data))
+            self._bg_tasks.add(task)
+            task.add_done_callback(self._bg_tasks.discard)
 
     @staticmethod
     async def _invoke_subscriber(

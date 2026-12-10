@@ -83,6 +83,12 @@ class SnippetGenerator:
             self._client = AsyncAnthropic(api_key=self._api_key)
         return self._client
 
+    async def aclose(self) -> None:
+        """Close the underlying AsyncAnthropic HTTP client if initialized."""
+        if self._client is not None and hasattr(self._client, "close"):
+            await self._client.close()
+            self._client = None
+
     async def generate(
         self,
         prompt: str | None = None,

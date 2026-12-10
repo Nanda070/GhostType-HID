@@ -106,6 +106,7 @@ def create_app(
                     logger.debug("Polling task ended with error", exc_info=True)
             if bot is not None:
                 await bot.session.close()
+            await generator.aclose()
 
     app = FastAPI(title="ESP32-HID-Bridge", version="1.0.0", lifespan=lifespan)
     app.state.settings = cfg

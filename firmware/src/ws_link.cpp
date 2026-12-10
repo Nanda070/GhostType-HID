@@ -20,6 +20,7 @@ void WsLink::begin() {
 }
 
 void WsLink::startWebSocket() {
+    _ws.disconnect();
     // Note: Links2004 WebSocketsClient TCP connect can briefly block up to socket timeout;
     // this is a known limitation of the underlying library.
 #if WS_USE_SSL
@@ -141,6 +142,7 @@ bool WsLink::send(JsonDocument& doc) {
         return false;
     }
     String out;
+    out.reserve(384);
     serializeJson(doc, out);
     return _ws.sendTXT(out);
 }
