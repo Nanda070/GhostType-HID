@@ -104,3 +104,16 @@ async def test_generator_requires_prompt_or_image():
     gen = SnippetGenerator(api_key="k", client=fake_client)
     with pytest.raises(ValueError):
         await gen.generate(None, image=None)
+
+
+def test_system_prompt_enforces_middle_dev_single_file_and_no_comments():
+    code_prompt = build_system_prompt(raw=False)
+    assert "SINGLE file" in code_prompt
+    assert "ZERO comments" in code_prompt
+    assert "TODO" in code_prompt
+    assert "res, ans, cur" in code_prompt
+    assert "```" in code_prompt
+
+    raw_prompt = build_system_prompt(raw=True)
+    assert "briefly and directly" in raw_prompt
+    assert "```" in raw_prompt
