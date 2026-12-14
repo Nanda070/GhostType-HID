@@ -250,20 +250,29 @@ void loop() {
     wsLink.update(now);
     encoder.update(now);
 
-    // Long press (>= 1500 ms): start / pause / resume
-    if (encoder.takeLongPress()) {
+    // Single click (BOOT / button): start / pause / resume HID typing
+    if (encoder.takeSingleClick()) {
         const HidState st = hid.state();
         if (st == HidState::TYPING) {
             hid.pause();
-            Serial.println("[enc] Long press -> pause");
+            Serial.println("[btn] Single click -> pause");
         } else if (st == HidState::LOADED || st == HidState::DONE || st == HidState::PAUSED) {
             if (hid.start(now)) {
                 haptics.signalLoaded();
-                Serial.println("[enc] Long press -> start/resume");
+                Serial.println("[btn] Single click -> start/resume");
             }
         } else {
-            Serial.println("[enc] Long press ignored (buffer empty)");
+            Serial.println("[btn] Single click ignored (buffer empty)");
         }
+    }
+
+    // Long press (>= 1500 ms): cancel/stop typing and clear buffer
+    if (encoder.takeLongPress()) {
+        scriptBuf.clear();
+        hid.stop();
+        haptics.signalCleared();
+        sendTelemetry(now);
+        Serial.println("[btn] Long press -> cancel/clear");
     }
 
     // Triple click (< 400 ms): clear PSRAM buffer + 2 haptic pulses
@@ -272,7 +281,7 @@ void loop() {
         hid.stop();
         haptics.signalCleared();
         sendTelemetry(now);
-        Serial.println("[enc] Triple click -> buffer cleared");
+        Serial.println("[btn] Triple click -> buffer cleared");
     }
 
     // Rotary steps during typing/paused: adjust target smooth WPM (40..180, step 10)

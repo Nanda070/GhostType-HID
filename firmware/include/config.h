@@ -64,8 +64,17 @@
 #define WS_HEARTBEAT_FAILS 2
 #endif
 
-// ---- Hardware Pins (ESP32-S3-DevKitC-1 N16R8) ----
-// Avoid strapping pins (0, 3, 45, 46), native USB (19, 20), OPI PSRAM (35-37), UART0 (43, 44).
+// ---- Hardware Pins & Peripherals (ESP32-S3-DevKitC-1 N16R8) ----
+// Bare-board mode: external rotary encoder and haptic motor are disabled by default;
+// built-in BOOT button on GPIO 0 (active LOW) is used for start/pause and cancel.
+#ifndef ENABLE_HAPTICS
+#define ENABLE_HAPTICS 0
+#endif
+
+#ifndef ENABLE_ROTARY_ENCODER
+#define ENABLE_ROTARY_ENCODER 0
+#endif
+
 #ifndef PIN_VIBRO
 #define PIN_VIBRO 4
 #endif
@@ -79,7 +88,7 @@
 #endif
 
 #ifndef PIN_ENC_BTN
-#define PIN_ENC_BTN 7
+#define PIN_ENC_BTN 0
 #endif
 
 // ---- Haptic Motor PWM (LEDC) ----

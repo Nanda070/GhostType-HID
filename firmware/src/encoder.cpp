@@ -36,21 +36,24 @@ void EncoderInput::begin(uint8_t pinA, uint8_t pinB, uint8_t pinBtn) {
     _pinBtn = pinBtn;
     _instance = this;
 
-    pinMode(_pinA, INPUT_PULLUP);
-    pinMode(_pinB, INPUT_PULLUP);
+    // Configure push button (e.g. onboard BOOT button on GPIO 0, active LOW -> GND)
     pinMode(_pinBtn, INPUT_PULLUP);
-
-    const uint8_t a = static_cast<uint8_t>(gpio_get_level(static_cast<gpio_num_t>(_pinA)));
-    const uint8_t b = static_cast<uint8_t>(gpio_get_level(static_cast<gpio_num_t>(_pinB)));
-    _prevAB = static_cast<uint8_t>((a << 1) | b);
-
     const bool pressed = (digitalRead(_pinBtn) == LOW);
     _rawBtn = pressed;
     _stableBtn = pressed;
     _lastEdgeMs = millis();
 
+#if ENABLE_ROTARY_ENCODER
+    pinMode(_pinA, INPUT_PULLUP);
+    pinMode(_pinB, INPUT_PULLUP);
+
+    const uint8_t a = static_cast<uint8_t>(gpio_get_level(static_cast<gpio_num_t>(_pinA)));
+    const uint8_t b = static_cast<uint8_t>(gpio_get_level(static_cast<gpio_num_t>(_pinB)));
+    _prevAB = static_cast<uint8_t>((a << 1) | b);
+
     attachInterrupt(digitalPinToInterrupt(_pinA), EncoderInput::isrRouter, CHANGE);
     attachInterrupt(digitalPinToInterrupt(_pinB), EncoderInput::isrRouter, CHANGE);
+#endif
 }
 
 void EncoderInput::update(uint32_t now) {
@@ -76,6 +79,7 @@ void EncoderInput::update(uint32_t now) {
                 // Button released
                 _lastReleaseMs = now;
                 if (!_longFired) {
+                    _singleClickEvent = true;
                     _clickCount++;
                     if (_clickCount >= 3) {
                         _tripleClickEvent = true;
@@ -104,6 +108,9 @@ void EncoderInput::update(uint32_t now) {
 }
 
 int32_t EncoderInput::takeSteps() {
+#if !ENABLE_ROTARY_ENCODER
+    return 0;
+#else
     int32_t ticks = 0;
     portENTER_CRITICAL(&_mux);
     ticks = _rawTicks;
@@ -114,6 +121,13 @@ int32_t EncoderInput::takeSteps() {
     const int32_t detents = _stepRemainder / ENC_STEPS_PER_DETENT;
     _stepRemainder -= detents * ENC_STEPS_PER_DETENT;
     return detents;
+#endif
+}
+
+bool EncoderInput::takeSingleClick() {
+    const bool val = _singleClickEvent;
+    _singleClickEvent = false;
+    return val;
 }
 
 bool EncoderInput::takeLongPress() {

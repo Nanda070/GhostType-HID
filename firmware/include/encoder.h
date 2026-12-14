@@ -8,6 +8,7 @@ public:
     void update(uint32_t now);
 
     int32_t takeSteps();
+    bool takeSingleClick();
     bool takeLongPress();
     bool takeTripleClick();
 
@@ -27,7 +28,7 @@ private:
 
     int32_t _stepRemainder = 0;
 
-    // Button debounce & gesture state machine
+    // Button debounce & gesture state machine (active LOW)
     bool _rawBtn = false;
     bool _stableBtn = false;
     uint32_t _lastEdgeMs = 0;
@@ -36,6 +37,7 @@ private:
     bool _longFired = false;
     uint8_t _clickCount = 0;
 
+    bool _singleClickEvent = false;
     bool _longPressEvent = false;
     bool _tripleClickEvent = false;
 };

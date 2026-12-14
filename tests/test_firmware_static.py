@@ -122,3 +122,19 @@ def test_firmware_uses_psram_and_usbhidkeyboard():
     combined = "\n".join(p.read_text(encoding="utf-8") for p in _firmware_sources())
     assert ("ps_malloc" in combined) or ("heap_caps_malloc" in combined)
     assert "USBHIDKeyboard" in combined
+
+
+def test_boot_button_gpio0_single_click_and_long_press_cancel():
+    cfg = (FIRMWARE_DIR / "include" / "config.h").read_text(encoding="utf-8")
+    assert re.search(r"#define\s+PIN_ENC_BTN\s+0\b", cfg)
+    assert re.search(r"#define\s+ENABLE_ROTARY_ENCODER\s+0\b", cfg)
+    assert re.search(r"#define\s+ENABLE_HAPTICS\s+0\b", cfg)
+
+    enc_cpp = (FIRMWARE_DIR / "src" / "encoder.cpp").read_text(encoding="utf-8")
+    assert "pinMode(_pinBtn, INPUT_PULLUP)" in enc_cpp
+    assert "takeSingleClick" in enc_cpp
+    assert "takeLongPress" in enc_cpp
+
+    main_cpp = (FIRMWARE_DIR / "src" / "main.cpp").read_text(encoding="utf-8")
+    assert "encoder.takeSingleClick()" in main_cpp
+    assert "encoder.takeLongPress()" in main_cpp

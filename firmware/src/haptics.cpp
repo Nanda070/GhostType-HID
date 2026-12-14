@@ -3,6 +3,10 @@
 
 void Haptics::begin(uint8_t pin) {
     _pin = pin;
+#if !ENABLE_HAPTICS
+    _initialized = false;
+    return;
+#else
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
     ledcAttach(_pin, VIBRO_PWM_FREQ_HZ, VIBRO_PWM_RES_BITS);
 #else
@@ -11,6 +15,7 @@ void Haptics::begin(uint8_t pin) {
 #endif
     _initialized = true;
     setMotor(false);
+#endif
 }
 
 void Haptics::setMotor(bool on) {
