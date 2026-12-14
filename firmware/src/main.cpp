@@ -206,6 +206,9 @@ static void handleCommand(JsonDocument& doc) {
 }
 
 void setup() {
+    neopixelWrite(48, 0, 0, 0);
+    neopixelWrite(38, 0, 0, 0);
+
     Serial.begin(115200);
     Serial.printf("\n[boot] ESP32-HID-Bridge fw=%s PSRAM=%lu bytes\n",
                   FW_VERSION,
