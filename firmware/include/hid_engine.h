@@ -43,12 +43,17 @@ public:
 private:
     enum class Phase : uint8_t {
         PRESS,
-        RELEASE,
+        KEY_PRESS,
+        KEY_RELEASE,
+        MOD_RELEASE,
     };
 
     uint32_t computeHoldMs() const;
     uint32_t computeGapMs(uint8_t key, char ch) const;
     void pressModifiers(uint8_t mods);
+    static char unshiftedAscii(char ch);
+    void advanceCursor();
+    void completeActiveUnit(uint32_t now);
     void maybeEmitProgress();
     void finishTyping();
 
@@ -66,7 +71,9 @@ private:
 
     Phase _phase = Phase::PRESS;
     uint32_t _nextAt = 0;
-    uint32_t _pendingGapMs = 4;
+    uint32_t _pendingGapMs = 8;
+    uint8_t _activeMods = 0;
+    uint8_t _activeKey = 0;
     bool _pauseRequested = false;
 
     ProgressCb _onProgress;

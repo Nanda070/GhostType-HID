@@ -80,8 +80,9 @@ def test_config_h_macros_and_hotspot_values():
 
     assert re.search(r"#define\s+KEEPALIVE_INTERVAL_MS\s+15000\b", cfg)
     assert re.search(r"#define\s+WIFI_RECONNECT_INTERVAL_MS\s+\d+\b", cfg)
-    assert re.search(r"#define\s+HID_FAST_HOLD_MS\s+[12]\b", cfg)
-    assert re.search(r"#define\s+HID_FAST_GAP_MS\s+[12]\b", cfg)
+    assert re.search(r"#define\s+HID_FAST_HOLD_MS\s+8\b", cfg)
+    assert re.search(r"#define\s+HID_FAST_GAP_MS\s+8\b", cfg)
+    assert re.search(r"#define\s+HID_MOD_SETTLE_MS\s+8\b", cfg)
     assert '"YOUR_WIFI_PASSWORD"' in cfg
     assert '"YOUR_SERVER_IP"' in cfg
 
@@ -138,3 +139,12 @@ def test_boot_button_gpio0_single_click_and_long_press_cancel():
     main_cpp = (FIRMWARE_DIR / "src" / "main.cpp").read_text(encoding="utf-8")
     assert "encoder.takeSingleClick()" in main_cpp
     assert "encoder.takeLongPress()" in main_cpp
+
+
+def test_hid_engine_staged_modifier_timings():
+    hid_cpp = (FIRMWARE_DIR / "src" / "hid_engine.cpp").read_text(encoding="utf-8")
+    assert "unshiftedAscii" in hid_cpp
+    assert "Phase::KEY_PRESS" in hid_cpp
+    assert "Phase::KEY_RELEASE" in hid_cpp
+    assert "Phase::MOD_RELEASE" in hid_cpp
+    assert "HID_MOD_SETTLE_MS" in hid_cpp

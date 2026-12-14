@@ -14,6 +14,36 @@ const char* hidStateName(HidState state) {
     return "idle";
 }
 
+char HidEngine::unshiftedAscii(char ch) {
+    if (ch >= 'A' && ch <= 'Z') {
+        return static_cast<char>(ch + ('a' - 'A'));
+    }
+    switch (ch) {
+        case '!': return '1';
+        case '@': return '2';
+        case '#': return '3';
+        case '$': return '4';
+        case '%': return '5';
+        case '^': return '6';
+        case '&': return '7';
+        case '*': return '8';
+        case '(': return '9';
+        case ')': return '0';
+        case '_': return '-';
+        case '+': return '=';
+        case '{': return '[';
+        case '}': return ']';
+        case '|': return '\\';
+        case ':': return ';';
+        case '"': return '\'';
+        case '<': return ',';
+        case '>': return '.';
+        case '?': return '/';
+        case '~': return '`';
+        default:  return ch;
+    }
+}
+
 void HidEngine::begin(ScriptBuffer* buffer) {
     _buf = buffer;
     _wpm = WPM_DEFAULT;
@@ -33,6 +63,8 @@ void HidEngine::onBufferLoaded() {
     _unitsDone = 0;
     _lastBucket = -1;
     _phase = Phase::PRESS;
+    _activeMods = 0;
+    _activeKey = 0;
     _pauseRequested = false;
     _state = HidState::LOADED;
     if (_onStateChange) {
@@ -63,6 +95,8 @@ bool HidEngine::start(uint32_t now) {
         _unitsDone = 0;
         _lastBucket = 0;
         _phase = Phase::PRESS;
+        _activeMods = 0;
+        _activeKey = 0;
         _pauseRequested = false;
         _state = HidState::TYPING;
         _nextAt = now;
@@ -90,6 +124,8 @@ void HidEngine::stop() {
     _unitsDone = 0;
     _lastBucket = -1;
     _phase = Phase::PRESS;
+    _activeMods = 0;
+    _activeKey = 0;
     _pauseRequested = false;
     _state = HidState::IDLE;
     if (_onStateChange) {
@@ -130,6 +166,40 @@ void HidEngine::pressModifiers(uint8_t mods) {
     if (mods & MOD_GUI_BIT)   _keyboard.press(KEY_LEFT_GUI);
 }
 
+void HidEngine::advanceCursor() {
+    const Op& cur = _buf->op(_opIndex);
+    _subIndex++;
+    const uint32_t subLimit = (cur.kind == OP_TEXT) ? cur.b : cur.a;
+    if (_subIndex >= subLimit) {
+        _opIndex++;
+        _subIndex = 0;
+    }
+}
+
+void HidEngine::completeActiveUnit(uint32_t now) {
+    _keyboard.releaseAll();
+    _activeMods = 0;
+    _activeKey = 0;
+    _unitsDone++;
+    maybeEmitProgress();
+    advanceCursor();
+
+    _phase = Phase::PRESS;
+    _nextAt = now + _pendingGapMs;
+
+    if (_pauseRequested) {
+        _pauseRequested = false;
+        _state = HidState::PAUSED;
+        if (_onStateChange) {
+            _onStateChange();
+        }
+        return;
+    }
+    if (_opIndex >= _buf->opCount()) {
+        finishTyping();
+    }
+}
+
 void HidEngine::maybeEmitProgress() {
     if (!_buf || !_onProgress) {
         return;
@@ -148,6 +218,8 @@ void HidEngine::maybeEmitProgress() {
 
 void HidEngine::finishTyping() {
     _keyboard.releaseAll();
+    _activeMods = 0;
+    _activeKey = 0;
     _state = HidState::DONE;
     _pauseRequested = false;
     _lastBucket = 100;
@@ -170,35 +242,27 @@ void HidEngine::update(uint32_t now) {
         return;
     }
 
-    if (_phase == Phase::RELEASE) {
-        _keyboard.releaseAll();
-        _unitsDone++;
-        maybeEmitProgress();
+    if (_phase == Phase::KEY_PRESS) {
+        _keyboard.press(_activeKey);
+        _phase = Phase::KEY_RELEASE;
+        _nextAt = now + computeHoldMs();
+        return;
+    }
 
-        // Advance cursor after releasing the key
-        const Op& cur = _buf->op(_opIndex);
-        _subIndex++;
-        const uint32_t subLimit = (cur.kind == OP_TEXT) ? cur.b : cur.a;
-        if (_subIndex >= subLimit) {
-            _opIndex++;
-            _subIndex = 0;
-        }
-
-        _phase = Phase::PRESS;
-        _nextAt = now + _pendingGapMs;
-
-        if (_pauseRequested) {
-            _pauseRequested = false;
-            _state = HidState::PAUSED;
-            if (_onStateChange) {
-                _onStateChange();
-            }
+    if (_phase == Phase::KEY_RELEASE) {
+        if (_activeMods != 0) {
+            // Release main key before releasing Shift/modifiers so Windows never drops or leaks Shift.
+            _keyboard.release(_activeKey);
+            _phase = Phase::MOD_RELEASE;
+            _nextAt = now + HID_MOD_SETTLE_MS;
             return;
         }
+        completeActiveUnit(now);
+        return;
+    }
 
-        if (_opIndex >= _buf->opCount()) {
-            finishTyping();
-        }
+    if (_phase == Phase::MOD_RELEASE) {
+        completeActiveUnit(now);
         return;
     }
 
@@ -206,6 +270,8 @@ void HidEngine::update(uint32_t now) {
     if (_pauseRequested) {
         _pauseRequested = false;
         _keyboard.releaseAll();
+        _activeMods = 0;
+        _activeKey = 0;
         _state = HidState::PAUSED;
         if (_onStateChange) {
             _onStateChange();
@@ -230,10 +296,21 @@ void HidEngine::update(uint32_t now) {
                 continue;
             }
             const char ch = _buf->text(cur.a)[_subIndex];
-            _keyboard.press(static_cast<uint8_t>(ch));
+            const char base = unshiftedAscii(ch);
             _pendingGapMs = computeGapMs(0, ch);
-            _phase = Phase::RELEASE;
-            _nextAt = now + computeHoldMs();
+            if (base != ch) {
+                _activeMods = MOD_SHIFT_BIT;
+                _activeKey = static_cast<uint8_t>(base);
+                _keyboard.press(KEY_LEFT_SHIFT);
+                _phase = Phase::KEY_PRESS;
+                _nextAt = now + HID_MOD_SETTLE_MS;
+            } else {
+                _activeMods = 0;
+                _activeKey = static_cast<uint8_t>(ch);
+                _keyboard.press(_activeKey);
+                _phase = Phase::KEY_RELEASE;
+                _nextAt = now + computeHoldMs();
+            }
             return;
         }
 
@@ -243,11 +320,18 @@ void HidEngine::update(uint32_t now) {
                 _subIndex = 0;
                 continue;
             }
-            pressModifiers(cur.mods);
-            _keyboard.press(cur.key);
             _pendingGapMs = computeGapMs(cur.key, 0);
-            _phase = Phase::RELEASE;
-            _nextAt = now + computeHoldMs();
+            _activeMods = cur.mods;
+            _activeKey = cur.key;
+            if (cur.mods != 0) {
+                pressModifiers(cur.mods);
+                _phase = Phase::KEY_PRESS;
+                _nextAt = now + HID_MOD_SETTLE_MS;
+            } else {
+                _keyboard.press(_activeKey);
+                _phase = Phase::KEY_RELEASE;
+                _nextAt = now + computeHoldMs();
+            }
             return;
         }
 

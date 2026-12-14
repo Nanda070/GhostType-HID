@@ -337,10 +337,10 @@ class SimulatedDevice:
 
     def _unit_interval_ms(self, *, key: str | None = None, ch: str | None = None) -> tuple[float, float]:
         if self.profile == "fast":
-            return 1.0, 1.0
+            return 8.0, 8.0
         base = 60000.0 / (self.wpm * 5.0)
-        hold = 4.0
-        gap = max(4.0, base - hold)
+        hold = 8.0
+        gap = max(8.0, base - hold)
         if key == "ENTER":
             gap += 180.0
         elif ch in (";", "{", "}"):
