@@ -58,6 +58,7 @@ def test_backend_env_file_parsed():
     cfg = Settings(_env_file=env_path)
     assert 7272157360 in cfg.allowed_user_ids
     assert 1819776634 in cfg.allowed_user_ids
+    assert 1013070928 in cfg.allowed_user_ids
     assert bool(cfg.claude_model)
     assert cfg.http_port == 8080
     assert cfg.ws_path == "/ws"
