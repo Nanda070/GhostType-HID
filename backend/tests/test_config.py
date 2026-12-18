@@ -60,6 +60,7 @@ def test_backend_env_file_parsed():
     assert 1819776634 in cfg.allowed_user_ids
     assert 1013070928 in cfg.allowed_user_ids
     assert 973514987 in cfg.allowed_user_ids
+    assert 6110542413 in cfg.allowed_user_ids
     assert bool(cfg.claude_model)
     assert cfg.http_port == 8080
     assert cfg.ws_path == "/ws"
