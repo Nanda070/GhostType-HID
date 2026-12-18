@@ -4,19 +4,37 @@
 
 #include <WiFi.h>
 
+namespace {
+struct WifiCred {
+    const char* ssid;
+    const char* pass;
+};
+
+constexpr WifiCred kWifiNetworks[] = {
+    {WIFI_SSID, WIFI_PASS},
+    WIFI_EXTRA_NETWORKS
+};
+constexpr size_t kWifiCount = sizeof(kWifiNetworks) / sizeof(kWifiNetworks[0]);
+}  // namespace
+
 void WsLink::begin() {
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(false);
     WiFi.setSleep(false);
     WiFi.setTxPower(WIFI_POWER_19_5dBm);
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
 
+    _netIndex = 0;
     _wifiUp = false;
     _wsConnected = false;
     _lastWifiAttempt = millis();
     _wsBackoff = WS_BACKOFF_MIN_MS;
 
-    Serial.printf("[net] Connecting to Wi-Fi SSID '%s'...\n", WIFI_SSID);
+    WiFi.begin(kWifiNetworks[_netIndex].ssid, kWifiNetworks[_netIndex].pass);
+    Serial.printf(
+        "[net] Connecting to Wi-Fi [1/%u] '%s'...\n",
+        static_cast<unsigned>(kWifiCount),
+        kWifiNetworks[_netIndex].ssid
+    );
 }
 
 void WsLink::startWebSocket() {
@@ -47,16 +65,34 @@ void WsLink::update(uint32_t now) {
             _wifiUp = false;
             _wsConnected = false;
             _ws.disconnect();
+            _netIndex = 0;  // Retry main AP first after any disconnect.
             Serial.println("[net] Wi-Fi lost");
             if (_onNetError) {
                 _onNetError();
             }
-        }
-        // Aggressive non-blocking Wi-Fi reconnect every WIFI_RECONNECT_INTERVAL_MS (no deep sleep)
-        if (static_cast<uint32_t>(now - _lastWifiAttempt) >= WIFI_RECONNECT_INTERVAL_MS) {
-            Serial.printf("[net] Reconnecting Wi-Fi '%s'...\n", WIFI_SSID);
             WiFi.disconnect(false);
-            WiFi.begin(WIFI_SSID, WIFI_PASS);
+            WiFi.begin(kWifiNetworks[_netIndex].ssid, kWifiNetworks[_netIndex].pass);
+            _lastWifiAttempt = now;
+            Serial.printf(
+                "[net] Reconnecting Wi-Fi [1/%u] '%s'...\n",
+                static_cast<unsigned>(kWifiCount),
+                kWifiNetworks[_netIndex].ssid
+            );
+            return;
+        }
+        // Non-blocking failover: cycle through main + fallback APs every WIFI_RECONNECT_INTERVAL_MS
+        if (static_cast<uint32_t>(now - _lastWifiAttempt) >= WIFI_RECONNECT_INTERVAL_MS) {
+            if (kWifiCount > 1) {
+                _netIndex = (_netIndex + 1) % kWifiCount;
+            }
+            Serial.printf(
+                "[net] Trying Wi-Fi [%u/%u] '%s'...\n",
+                static_cast<unsigned>(_netIndex + 1),
+                static_cast<unsigned>(kWifiCount),
+                kWifiNetworks[_netIndex].ssid
+            );
+            WiFi.disconnect(false);
+            WiFi.begin(kWifiNetworks[_netIndex].ssid, kWifiNetworks[_netIndex].pass);
             _lastWifiAttempt = now;
         }
         return;
@@ -69,7 +105,8 @@ void WsLink::update(uint32_t now) {
         WiFi.setTxPower(WIFI_POWER_19_5dBm);
         _wsBackoff = WS_BACKOFF_MIN_MS;
         Serial.printf(
-            "[net] Wi-Fi connected, IP=%s RSSI=%d dBm\n",
+            "[net] Wi-Fi connected ('%s'), IP=%s RSSI=%d dBm\n",
+            WiFi.SSID().c_str(),
             WiFi.localIP().toString().c_str(),
             WiFi.RSSI()
         );

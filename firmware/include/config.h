@@ -15,6 +15,10 @@
 #define WIFI_PASS "YOUR_WIFI_PASSWORD"
 #endif
 
+#ifndef WIFI_EXTRA_NETWORKS
+#define WIFI_EXTRA_NETWORKS
+#endif
+
 #ifndef WS_HOST
 #define WS_HOST "YOUR_SERVER_IP"
 #endif

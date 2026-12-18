@@ -29,6 +29,7 @@ private:
     WebSocketsClient _ws;
     bool _wifiUp = false;
     bool _wsConnected = false;
+    size_t _netIndex = 0;
     uint32_t _lastWifiAttempt = 0;
     uint32_t _wsBackoff = 1000;
 

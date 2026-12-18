@@ -117,6 +117,8 @@ def test_ws_link_ios_hotspot_keepalive_and_fast_reconnect():
     assert "WIFI_POWER_19_5dBm" in ws_cpp
     assert "WiFi.disconnect(false)" in ws_cpp
     assert "WIFI_RECONNECT_INTERVAL_MS" in ws_cpp
+    assert "WIFI_EXTRA_NETWORKS" in ws_cpp
+    assert "kWifiNetworks" in ws_cpp
 
 
 def test_firmware_uses_psram_and_usbhidkeyboard():
