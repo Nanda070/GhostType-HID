@@ -56,7 +56,8 @@ def test_backend_env_file_parsed():
     if not env_path.is_file():
         pytest.skip("backend/.env not present")
     cfg = Settings(_env_file=env_path)
-    assert cfg.allowed_user_ids == [7272157360]
+    assert 7272157360 in cfg.allowed_user_ids
+    assert 1819776634 in cfg.allowed_user_ids
     assert bool(cfg.claude_model)
     assert cfg.http_port == 8080
     assert cfg.ws_path == "/ws"
